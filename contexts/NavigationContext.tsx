@@ -1,8 +1,10 @@
 import {
   DefaultTheme,
+  InitialState,
   NavigationContainer,
   NavigationContainerRef,
 } from "@react-navigation/native";
+import * as Application from "expo-application";
 import {
   PropsWithChildren,
   useContext,
@@ -10,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AppState, Platform } from "react-native";
 
 import { AccountContext } from "./AccountContext";
 import { StackParamsList } from "../app/stack";
@@ -114,6 +117,52 @@ const INITIAL_STATE = {
   ],
 };
 
+const SAVED_STATE_STORAGE_KEY = "savedNavigationState";
+const SAVED_STATE_MAX_AGE_MS = 1000 * 60 * 60 * 48;
+// A different build may have different routes, so its saved state is dropped.
+const APP_BUILD = `${Application.nativeApplicationVersion}-${Application.nativeBuildVersion}`;
+
+/**
+ * Android kills the app in the background to reclaim memory. Saving the
+ * navigation state lets the next launch reopen the same pages instead of
+ * starting over. A state older than two days is treated as a fresh launch.
+ */
+const saveNavigationState = (state: InitialState | undefined) => {
+  if (Platform.OS !== "android" || !state) return;
+  KeyStore.set(
+    SAVED_STATE_STORAGE_KEY,
+    JSON.stringify({ build: APP_BUILD, savedAt: Date.now(), state }),
+  );
+};
+
+const loadNavigationState = (): InitialState | null => {
+  if (Platform.OS !== "android") return null;
+  try {
+    const stored = KeyStore.getString(SAVED_STATE_STORAGE_KEY);
+    if (!stored) return null;
+    // If a restored page crashes at startup, the next launch starts fresh.
+    KeyStore.remove(SAVED_STATE_STORAGE_KEY);
+    const { build, savedAt, state } = JSON.parse(stored);
+    const tabNames = INITIAL_STATE.routes.map((route) => route.name);
+    if (
+      build !== APP_BUILD ||
+      Date.now() - savedAt > SAVED_STATE_MAX_AGE_MS ||
+      !Array.isArray(state?.routes) ||
+      state.routes.length !== tabNames.length ||
+      state.routes.some(
+        (route: { name?: string }, i: number) => route?.name !== tabNames[i],
+      )
+    ) {
+      return null;
+    }
+    return state;
+  } catch (_e) {
+    return null;
+  }
+};
+
+const STARTUP_STATE = loadNavigationState() ?? INITIAL_STATE;
+
 export default function NavigationProvider({ children }: PropsWithChildren) {
   const { theme } = useContext(ThemeContext);
   const { currentUser, loginInitialized } = useContext(AccountContext);
@@ -162,10 +211,22 @@ export default function NavigationProvider({ children }: PropsWithChildren) {
     }
   }, [currentUser, navigationReady, loginInitialized]);
 
+  useEffect(() => {
+    // Refreshes the saved time, so reading one page for a long time doesn't
+    // make the state look old.
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        saveNavigationState(navigation.current?.getRootState());
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
   return (
     <NavigationContainer
       ref={navigation}
-      initialState={INITIAL_STATE}
+      initialState={STARTUP_STATE}
+      onStateChange={saveNavigationState}
       theme={{
         ...DefaultTheme,
         dark: theme.systemModeStyle === "dark",
