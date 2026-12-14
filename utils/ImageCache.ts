@@ -18,6 +18,16 @@ AppState.addEventListener("memoryWarning", () => {
   Image.clearMemoryCache();
 });
 
+// Android kills the largest cached processes first, so drop decoded images
+// when the app leaves the screen. They reload from the disk cache on return.
+if (Platform.OS === "android") {
+  AppState.addEventListener("change", (state) => {
+    if (state === "background") {
+      Image.clearMemoryCache();
+    }
+  });
+}
+
 export default class ImageCache {
   private static readonly cacheDir = new Directory(
     `${Paths.cache.uri}/com.hackemist.SDImageCache/default`,
