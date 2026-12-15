@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Build signed universal APK
+    name: Build signed arm64 APK
     runs-on: ubuntu-latest
 
     steps:
@@ -64,6 +64,8 @@ jobs:
           HYDRA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           ./gradlew assembleRelease --no-daemon \
+            -PreactNativeArchitectures=arm64-v8a \
+            -Pandroid.enableShrinkResourcesInReleaseBuilds=true \
             -PHYDRA_UPLOAD_STORE_FILE="$HYDRA_UPLOAD_STORE_FILE" \
             -PHYDRA_UPLOAD_KEY_ALIAS="$HYDRA_UPLOAD_KEY_ALIAS" \
             -PHYDRA_UPLOAD_STORE_PASSWORD="$HYDRA_UPLOAD_STORE_PASSWORD" \

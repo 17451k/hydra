@@ -1,7 +1,7 @@
 # Release an Android APK
 
 The `Android release` workflow (`.github/workflows/android-release.yml`) builds a
-signed universal APK, uploads it as a workflow artifact, and attaches it to a
+signed arm64 APK, uploads it as a workflow artifact, and attaches it to a
 GitHub release when you push a tag. This page explains the one-time signing
 setup, how to cut a release, and how users install the build with Obtainium.
 
